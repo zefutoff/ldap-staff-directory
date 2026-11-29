@@ -39,8 +39,27 @@
 
 /* ── Search ─────────────────────────────────────────────────────────────── */
 
+.ldap-search-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 24px;
+}
+
+.ldap-search-form .ldap-search-wrap {
+	flex: 1 1 180px;
+	max-width: 380px;
+	min-width: 0;
+	margin-bottom: 0;
+}
+
 .ldap-search-wrap {
 	position: relative;
+	margin-bottom: 24px;
+}
+
+.ldap-search-departments {
 	margin-bottom: 24px;
 }
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Shortcode [ldap_directory] — renders the employee directory.
+ * Shortcodes [ldap_directory] and [ldap_directory_search].
  *
  * @package LDAP_Staff_Directory
  */
@@ -36,6 +36,7 @@ class LDAP_ED_Shortcode {
 
 	public function __construct() {
 		add_shortcode( 'ldap_directory', array( $this, 'render' ) );
+		add_shortcode( 'ldap_directory_search', array( $this, 'render_search' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 	}
 
@@ -62,7 +63,7 @@ class LDAP_ED_Shortcode {
 		// Enqueue early (in <head>) when the shortcode is directly in the post content.
 		// Page builder integrations fall back to the enqueue inside render().
 		global $post;
-		if ( is_singular() && $post instanceof WP_Post && has_shortcode( $post->post_content, 'ldap_directory' ) ) {
+		if ( is_singular() && $post instanceof WP_Post && ( has_shortcode( $post->post_content, 'ldap_directory' ) || has_shortcode( $post->post_content, 'ldap_directory_search' ) ) ) {
 			$this->enqueue_assets();
 		}
 	}
@@ -79,15 +80,27 @@ class LDAP_ED_Shortcode {
 	/**
 	 * Render the directory HTML.
 	 *
-	 * Renders one of two views depending on whether a department is selected:
-	 * - No department (ldap_dept empty): department menu (department-menu.php).
-	 * - Department present: department detail — filtered/paginated employee
-	 *   grid (directory.php), unchanged from the pre-existing behavior.
+	 * The department menu remains the default; a search without a department
+	 * searches the full cached directory.
 	 *
 	 * @param array $atts Shortcode attributes.
 	 * @return string HTML output.
 	 */
 	public function render( $atts ) {
+		return $this->render_directory( $atts, false );
+	}
+
+	/**
+	 * Render a standalone search, optionally targeting another directory page.
+	 *
+	 * @param array|string $atts Shortcode attributes.
+	 * @return string HTML output.
+	 */
+	public function render_search( $atts ) {
+		return $this->render_directory( $atts, true );
+	}
+
+	private function render_directory( $atts, bool $standalone ): string {
 		// Enqueue assets here as a fallback for page builders (Elementor, Beaver Builder)
 		// that do not store shortcodes in post_content and therefore bypass register_assets().
 		$this->enqueue_assets();
@@ -96,12 +109,13 @@ class LDAP_ED_Shortcode {
 
 		$atts = shortcode_atts(
 			array(
-				'search'   => $settings['enable_search'] ?? '1',
-				'per_page' => $settings['per_page'] ?? 20,
-				'fields'   => implode( ',', (array) ( $settings['fields'] ?? array( 'name', 'email', 'title', 'department' ) ) ),
+				'search'         => $settings['enable_search'] ?? '1',
+				'directory_page' => 0,
+				'per_page'       => $settings['per_page'] ?? 20,
+				'fields'         => implode( ',', (array) ( $settings['fields'] ?? array( 'name', 'email', 'title', 'department' ) ) ),
 			),
 			$atts,
-			'ldap_directory'
+			$standalone ? 'ldap_directory_search' : 'ldap_directory'
 		);
 
 		// Resolve field list from the shortcode attribute.
@@ -112,13 +126,32 @@ class LDAP_ED_Shortcode {
 		);
 
 		$ldap_ed_per_page      = max( 1, absint( $atts['per_page'] ) );
-		$ldap_ed_enable_search = filter_var( $atts['search'], FILTER_VALIDATE_BOOLEAN );
+		$ldap_ed_enable_search = $standalone || filter_var( $atts['search'], FILTER_VALIDATE_BOOLEAN );
 
 		// Read and sanitize query params for server-side filtering and pagination.
 		$query_params         = $this->get_query_params();
 		$ldap_ed_search_query = $query_params['search'];
 		$ldap_ed_current_dept = $query_params['dept'];
 		$ldap_ed_current_page = $query_params['page'];
+
+		$ldap_ed_form_url      = remove_query_arg( array( 'ldap_page', 'ldap_search', 'ldap_dept' ) );
+		$ldap_ed_form_dept     = $ldap_ed_current_dept;
+		$ldap_ed_global_search = '' === $ldap_ed_current_dept;
+		$ldap_ed_standalone    = $standalone;
+
+		// With a destination page, the shortcode is always form-only. Without one,
+		// it renders results on the current page, but does not fetch LDAP on load.
+		$target = $standalone && absint( $atts['directory_page'] ) ? get_permalink( absint( $atts['directory_page'] ) ) : false;
+		if ( $target ) {
+			$ldap_ed_form_url      = remove_query_arg( array( 'ldap_page', 'ldap_search', 'ldap_dept' ), $target );
+			$ldap_ed_form_dept     = '';
+			$ldap_ed_search_query  = '';
+		}
+		if ( $standalone && ( $target || ( '' === $ldap_ed_search_query && '' === $ldap_ed_current_dept ) ) ) {
+			ob_start();
+			include LDAP_ED_DIR . 'public/views/search-only.php';
+			return ob_get_clean();
+		}
 
 		// Retrieve full user list from cache or LDAP.
 		$all_users = $this->get_users( $settings );
@@ -131,16 +164,30 @@ class LDAP_ED_Shortcode {
 		$ldap_ed_departments      = $this->extract_departments( $all_users, $ldap_ed_department_order );
 		$ldap_ed_all_count        = count( $all_users );
 
-		// No department selected: render the department menu. No filtering or
-		// pagination runs for this state — it's a flat list of all departments.
-		if ( '' === $ldap_ed_current_dept ) {
+		// Keep department-first browsing when no search is active.
+		if ( $ldap_ed_global_search && '' === $ldap_ed_search_query ) {
 			ob_start();
 			include LDAP_ED_DIR . 'public/views/department-menu.php';
 			return ob_get_clean();
 		}
 
-		// Apply department and search filters in PHP.
-		$filtered_users = $this->filter_users( $all_users, $ldap_ed_search_query, $ldap_ed_current_dept );
+		// Global search matches names and departments only. Within a department,
+		// retain the existing search across all contact fields.
+		if ( $ldap_ed_global_search ) {
+			$terms = preg_split( '/\s+/', trim( remove_accents( $ldap_ed_search_query ) ), -1, PREG_SPLIT_NO_EMPTY );
+			$ldap_ed_departments = array_filter(
+				$ldap_ed_departments,
+				function ( $name ) use ( $terms ) {
+					return $this->matches_search( (string) $name, $terms );
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+			$filtered_users = array_values( array_filter( $all_users, function ( $user ) use ( $terms ) {
+				return $this->matches_search( ( $user['name'] ?? '' ) . ' ' . ( $user['department'] ?? '' ), $terms );
+			} ) );
+		} else {
+			$filtered_users = $this->filter_users( $all_users, $ldap_ed_search_query, $ldap_ed_current_dept );
+		}
 
 		// Sort the filtered result before paginating, so order is consistent across pages.
 		$ldap_ed_employee_order = $settings['employee_order'] ?? 'name_asc';
@@ -223,10 +270,23 @@ class LDAP_ED_Shortcode {
 	 * @return array { page: int, search: string, dept: string }
 	 */
 	private function get_query_params(): array {
-		$page   = max( 1, absint( wp_unslash( $_GET['ldap_page'] ?? 1 ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$search = sanitize_text_field( wp_unslash( $_GET['ldap_search'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$dept   = sanitize_text_field( wp_unslash( $_GET['ldap_dept'] ?? '' ) );   // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only search parameters.
+		$page   = max( 1, absint( is_scalar( $_GET['ldap_page'] ?? 1 ) ? wp_unslash( $_GET['ldap_page'] ?? 1 ) : 1 ) );
+		$search = sanitize_text_field( is_string( $_GET['ldap_search'] ?? '' ) ? wp_unslash( $_GET['ldap_search'] ?? '' ) : '' );
+		$dept   = sanitize_text_field( is_string( $_GET['ldap_dept'] ?? '' ) ? wp_unslash( $_GET['ldap_dept'] ?? '' ) : '' );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		return compact( 'page', 'search', 'dept' );
+	}
+
+	/** Match all search terms, ignoring case and accents. */
+	private function matches_search( string $text, array $terms ): bool {
+		$text = remove_accents( $text );
+		foreach ( $terms as $term ) {
+			if ( false === stripos( $text, $term ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

@@ -20,6 +20,7 @@ Connects to an LDAP or LDAPS server and displays an employee directory from a sp
 * Configurable Base OU and Bind DN
 * Extracts: full name, email, job title, department, phone, and telephone extension (PBX / IP-PBX systems)
 * Shortcode `[ldap_directory]` usable in any post, page or widget
+* Global employee-name and department search, plus standalone `[ldap_directory_search]`
 * Native Elementor widget with full style controls
 * Native Beaver Builder module with General and Style tabs
 * Public directory browses department-first: a menu of departments (with employee counts) leads to each department's contact list, in configurable order (alphabetical or by contact count)
@@ -50,6 +51,10 @@ Connects to an LDAP or LDAPS server and displays an employee directory from a sp
 5. Insert `[ldap_directory]` in any post or page, or use the Elementor / Beaver Builder widget.
 
 == Frequently Asked Questions ==
+
+= Can I embed a search bar without the full directory? =
+
+Use `[ldap_directory_search]` to show only a search form until a query is submitted. Matching department links and paginated employee cards are then displayed on that page. Use `[ldap_directory_search directory_page="123"]` to keep the form on the current page and send searches to a page containing `[ldap_directory]` (replace 123 with its WordPress page ID). The standalone shortcode explicitly enables search. It accepts the existing `fields` and `per_page` attributes for inline results. Global search matches name and department across the configured LDAP population, ignoring case and accents. Submit with Enter or the Search button. Empty searches return to department browsing or the standalone form, respectively.
 
 = The plugin says "PHP LDAP extension not found". What should I do? =
 
