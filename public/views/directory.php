@@ -1,20 +1,16 @@
 <?php
 /**
- * Department detail template — rendered when a department is selected
- * (ldap_dept present). Shows a breadcrumb back to the department menu, the
- * active department's header, and the existing filtered/paginated employee
- * grid.
+ * Employee results template — a department or a global search.
  *
  * Variables available from class-shortcode.php:
  *   $ldap_ed_users         — array of user arrays for the current page
  *   $ldap_ed_fields        — array of field keys to display
  *   $ldap_ed_per_page      — int, items per page
- *   $ldap_ed_enable_search — bool, show the employee search input
- *   $ldap_ed_current_dept  — string, active department (always non-empty here)
+ *   $ldap_ed_current_dept  — string, active department (empty for a global search)
  *   $ldap_ed_search_query  — string, active search term
  *   $ldap_ed_current_page  — int, current page number
  *   $ldap_ed_total_pages   — int, total page count
- *   $ldap_ed_total_count   — int, total filtered employee count (this department)
+ *   $ldap_ed_total_count   — int, total filtered employee count (current result set)
  *   $ldap_ed_prev_url      — string|null, URL for previous page (null = disabled)
  *   $ldap_ed_next_url      — string|null, URL for next page (null = disabled)
  *
@@ -25,18 +21,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$ldap_ed_dept_avatar = $this->get_initials_and_color( $ldap_ed_current_dept, true );
+$ldap_ed_dept_avatar = $ldap_ed_global_search ? array() : $this->get_initials_and_color( $ldap_ed_current_dept, true );
 ?>
-<div class="ldap-directory-wrap">
-
+<?php if ( ! $ldap_ed_global_search ) : ?>
 	<a
-		href="<?php echo esc_url( remove_query_arg( array( 'ldap_dept', 'ldap_page' ) ) ); ?>"
+		href="<?php echo esc_url( remove_query_arg( array( 'ldap_dept', 'ldap_page', 'ldap_search' ) ) ); ?>"
 		class="ldap-breadcrumb"
 	>
 		<?php echo $this->get_icon_svg( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static trusted SVG markup, no user input ?>
-		<?php esc_html_e( 'Departments', 'ldap-staff-directory' ); ?>
+		<?php if ( $ldap_ed_standalone ) : ?>
+			<?php esc_html_e( 'Back to search', 'ldap-staff-directory' ); ?>
+		<?php else : ?>
+			<?php esc_html_e( 'Departments', 'ldap-staff-directory' ); ?>
+		<?php endif; ?>
 	</a>
+<?php endif; ?>
 
+	<?php if ( $ldap_ed_global_search ) : ?>
+		<h2 class="ldap-dept-header-name"><?php esc_html_e( 'Search results', 'ldap-staff-directory' ); ?></h2>
+	<?php else : ?>
 	<div class="ldap-dept-header">
 		<div class="ldap-dept-header-info">
 			<h2 class="ldap-dept-header-name"><?php echo esc_html( $ldap_ed_current_dept ); ?></h2>
@@ -59,40 +62,18 @@ $ldap_ed_dept_avatar = $this->get_initials_and_color( $ldap_ed_current_dept, tru
 		><?php echo esc_html( $ldap_ed_dept_avatar['initials'] ); ?></span>
 	</div>
 
-	<?php if ( $ldap_ed_enable_search ) : ?>
-	<div class="ldap-search-wrap">
-		<form
-			method="get"
-			action="<?php echo esc_url( remove_query_arg( array( 'ldap_page', 'ldap_search', 'ldap_dept' ) ) ); ?>"
-			class="ldap-search-form"
-			role="search"
-		>
-			<label for="ldap-search-input" class="screen-reader-text">
-				<?php esc_html_e( 'Search employees', 'ldap-staff-directory' ); ?>
-			</label>
-			<input type="hidden" name="ldap_dept" value="<?php echo esc_attr( $ldap_ed_current_dept ); ?>">
-			<input
-				type="search"
-				id="ldap-search-input"
-				name="ldap_search"
-				class="ldap-search"
-				placeholder="<?php
-				echo esc_attr(
-					sprintf(
-						/* translators: %s: department name */
-						__( 'Search in %s…', 'ldap-staff-directory' ),
-						$ldap_ed_current_dept
-					)
-				);
-				?>"
-				aria-label="<?php esc_attr_e( 'Search employee', 'ldap-staff-directory' ); ?>"
-				value="<?php echo esc_attr( $ldap_ed_search_query ); ?>"
-			>
-		</form>
-	</div>
 	<?php endif; ?>
 
-	<div class="ldap-directory-grid" aria-live="polite">
+	<?php if ( $ldap_ed_global_search && ! empty( $ldap_ed_departments ) ) : ?>
+		<div class="ldap-search-departments">
+			<?php include LDAP_ED_DIR . 'public/views/department-list.php'; ?>
+		</div>
+	<?php endif; ?>
+	<?php if ( $ldap_ed_global_search ) : ?>
+		<p class="ldap-menu-eyebrow"><?php esc_html_e( 'Employees', 'ldap-staff-directory' ); ?></p>
+	<?php endif; ?>
+
+	<div class="ldap-directory-grid">
 
 		<?php if ( empty( $ldap_ed_users ) ) : ?>
 			<p class="ldap-no-results"><?php esc_html_e( 'No employees found.', 'ldap-staff-directory' ); ?></p>
@@ -176,16 +157,24 @@ $ldap_ed_dept_avatar = $this->get_initials_and_color( $ldap_ed_current_dept, tru
 		<?php if ( $ldap_ed_total_count > 0 ) :
 			$ldap_ed_from = absint( ( $ldap_ed_current_page - 1 ) * $ldap_ed_per_page + 1 );
 			$ldap_ed_to   = absint( min( $ldap_ed_current_page * $ldap_ed_per_page, $ldap_ed_total_count ) );
-			echo esc_html(
-				sprintf(
+			if ( $ldap_ed_global_search ) {
+				echo esc_html( sprintf(
+					/* translators: 1: first record number on page, 2: last record number on page, 3: total filtered records */
+					__( 'Showing %1$s–%2$s of %3$s', 'ldap-staff-directory' ),
+					absint( $ldap_ed_from ),
+					absint( $ldap_ed_to ),
+					absint( $ldap_ed_total_count )
+				) );
+			} else {
+				echo esc_html( sprintf(
 					/* translators: 1: first record number on page, 2: last record number on page, 3: total filtered records, 4: department name */
 					__( 'Showing %1$s–%2$s of %3$s in %4$s', 'ldap-staff-directory' ),
 					absint( $ldap_ed_from ),
 					absint( $ldap_ed_to ),
 					absint( $ldap_ed_total_count ),
 					$ldap_ed_current_dept
-				)
-			);
+				) );
+			}
 		endif; ?>
 		</span>
 
@@ -202,4 +191,3 @@ $ldap_ed_dept_avatar = $this->get_initials_and_color( $ldap_ed_current_dept, tru
 	</nav>
 	<?php endif; ?>
 
-</div><!-- /.ldap-directory-wrap -->
