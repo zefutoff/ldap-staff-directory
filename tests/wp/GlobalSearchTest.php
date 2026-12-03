@@ -32,6 +32,9 @@ class GlobalSearchTest extends WP_UnitTestCase {
 	public function test_default_directory_still_lists_departments() {
 		$html = do_shortcode( '[ldap_directory search="true"]' );
 		$this->assertStringContainsString( 'Informatique', $html );
+		$this->assertStringContainsString( 'Finances', $html );
+		$this->assertStringContainsString( 'R&amp;D + Support', $html );
+		$this->assertSame( 3, substr_count( $html, 'class="ldap-dept-row"' ) );
 		$this->assertStringContainsString( 'name="ldap_search"', $html );
 		$this->assertStringNotContainsString( 'ldap-staff-card', $html );
 	}
@@ -91,6 +94,7 @@ class GlobalSearchTest extends WP_UnitTestCase {
 		$_GET['ldap_search'] = 'martin';
 		$html = do_shortcode( '[ldap_directory_search directory_page="' . $page . '"]' );
 		$this->assertStringContainsString( 'action="' . esc_url( get_permalink( $page ) ) . '"', $html );
+		$this->assertStringContainsString( 'data-ldap-live="0"', $html );
 		$this->assertStringNotContainsString( 'ldap-staff-card', $html );
 		$this->assertStringNotContainsString( 'ldap-dept-row', $html );
 	}
@@ -125,5 +129,32 @@ class GlobalSearchTest extends WP_UnitTestCase {
 		$html = do_shortcode( '[ldap_directory_search][ldap_directory_search]' );
 		preg_match_all( '/id="(ldap-search-[0-9]+)"/', $html, $matches );
 		$this->assertCount( 2, array_unique( $matches[1] ) );
+		preg_match_all( '/data-ldap-instance="([a-f0-9]+-[0-9]+)"/', $html, $instances );
+		$this->assertCount( 2, array_unique( $instances[1] ) );
+	}
+
+	public function test_inline_search_states_share_live_shell_and_clear_control() {
+		foreach ( array( '[ldap_directory search="true"]', '[ldap_directory_search]' ) as $shortcode ) {
+			foreach ( array( '', 'martin' ) as $query ) {
+				$_GET['ldap_search'] = $query;
+				$html = do_shortcode( $shortcode );
+				$this->assertStringContainsString( 'data-ldap-live="1"', $html );
+				$this->assertStringContainsString( 'class="ldap-directory-results"', $html );
+				$this->assertStringContainsString( 'type="button" class="ldap-search-clear"', $html );
+				$this->assertStringNotContainsString( 'class="ldap-breadcrumb"', $html );
+			}
+		}
+	}
+
+	public function test_full_directory_department_query_and_clear_restore_initial_state() {
+		$_GET['ldap_search'] = 'finances';
+		$html = do_shortcode( '[ldap_directory search="true" fields="name"]' );
+		$this->assertSame( 1, substr_count( $html, 'class="ldap-dept-row"' ) );
+		$this->assertStringContainsString( 'Jean Martin', $html );
+		$this->assertStringNotContainsString( 'Élodie Martin', $html );
+		$_GET['ldap_search'] = '';
+		$html = do_shortcode( '[ldap_directory search="true" fields="name"]' );
+		$this->assertSame( 3, substr_count( $html, 'class="ldap-dept-row"' ) );
+		$this->assertStringNotContainsString( 'ldap-staff-card', $html );
 	}
 }

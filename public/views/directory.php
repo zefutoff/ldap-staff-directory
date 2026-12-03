@@ -6,7 +6,6 @@
  *   $ldap_ed_users         — array of user arrays for the current page
  *   $ldap_ed_fields        — array of field keys to display
  *   $ldap_ed_per_page      — int, items per page
- *   $ldap_ed_enable_search — bool, show the employee search input
  *   $ldap_ed_current_dept  — string, active department (empty for a global search)
  *   $ldap_ed_search_query  — string, active search term
  *   $ldap_ed_current_page  — int, current page number
@@ -24,19 +23,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $ldap_ed_dept_avatar = $ldap_ed_global_search ? array() : $this->get_initials_and_color( $ldap_ed_current_dept, true );
 ?>
-<div class="ldap-directory-wrap">
-
+<?php if ( ! $ldap_ed_global_search ) : ?>
 	<a
 		href="<?php echo esc_url( remove_query_arg( array( 'ldap_dept', 'ldap_page', 'ldap_search' ) ) ); ?>"
 		class="ldap-breadcrumb"
 	>
 		<?php echo $this->get_icon_svg( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static trusted SVG markup, no user input ?>
-		<?php if ( $ldap_ed_standalone || $ldap_ed_global_search ) : ?>
-			<?php esc_html_e( 'Clear search', 'ldap-staff-directory' ); ?>
+		<?php if ( $ldap_ed_standalone ) : ?>
+			<?php esc_html_e( 'Back to search', 'ldap-staff-directory' ); ?>
 		<?php else : ?>
 			<?php esc_html_e( 'Departments', 'ldap-staff-directory' ); ?>
 		<?php endif; ?>
 	</a>
+<?php endif; ?>
 
 	<?php if ( $ldap_ed_global_search ) : ?>
 		<h2 class="ldap-dept-header-name"><?php esc_html_e( 'Search results', 'ldap-staff-directory' ); ?></h2>
@@ -65,10 +64,6 @@ $ldap_ed_dept_avatar = $ldap_ed_global_search ? array() : $this->get_initials_an
 
 	<?php endif; ?>
 
-	<?php if ( $ldap_ed_enable_search ) : ?>
-		<?php include LDAP_ED_DIR . 'public/views/search-form.php'; ?>
-	<?php endif; ?>
-
 	<?php if ( $ldap_ed_global_search && ! empty( $ldap_ed_departments ) ) : ?>
 		<div class="ldap-search-departments">
 			<?php include LDAP_ED_DIR . 'public/views/department-list.php'; ?>
@@ -78,7 +73,7 @@ $ldap_ed_dept_avatar = $ldap_ed_global_search ? array() : $this->get_initials_an
 		<p class="ldap-menu-eyebrow"><?php esc_html_e( 'Employees', 'ldap-staff-directory' ); ?></p>
 	<?php endif; ?>
 
-	<div class="ldap-directory-grid" aria-live="polite">
+	<div class="ldap-directory-grid">
 
 		<?php if ( empty( $ldap_ed_users ) ) : ?>
 			<p class="ldap-no-results"><?php esc_html_e( 'No employees found.', 'ldap-staff-directory' ); ?></p>
@@ -196,4 +191,3 @@ $ldap_ed_dept_avatar = $ldap_ed_global_search ? array() : $this->get_initials_an
 	</nav>
 	<?php endif; ?>
 
-</div><!-- /.ldap-directory-wrap -->

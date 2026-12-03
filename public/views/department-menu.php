@@ -7,7 +7,6 @@
  *   $ldap_ed_departments   — array [ 'Department' => count ], already ordered
  *                            per the department_order setting
  *   $ldap_ed_all_count     — int, total employees across all departments
- *   $ldap_ed_enable_search — bool, show the global search input
  *
  * @package LDAP_Staff_Directory
  */
@@ -18,10 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $ldap_ed_dept_total = count( $ldap_ed_departments );
 ?>
-<div class="ldap-directory-wrap ldap-department-menu">
+<div class="ldap-department-menu">
 
 	<div class="ldap-menu-header">
-		<h2 class="ldap-menu-title"><?php esc_html_e( 'Staff Directory', 'ldap-staff-directory' ); ?></h2>
 		<p class="ldap-menu-sub">
 		<?php
 		echo esc_html(
@@ -36,10 +34,6 @@ $ldap_ed_dept_total = count( $ldap_ed_departments );
 		</p>
 	</div>
 
-	<?php if ( $ldap_ed_enable_search ) : ?>
-		<?php include LDAP_ED_DIR . 'public/views/search-form.php'; ?>
-	<?php endif; ?>
-
 	<?php if ( empty( $ldap_ed_departments ) ) : ?>
 		<p class="ldap-no-results"><?php esc_html_e( 'No departments found.', 'ldap-staff-directory' ); ?></p>
 	<?php else : ?>
@@ -48,4 +42,4 @@ $ldap_ed_dept_total = count( $ldap_ed_departments );
 
 	<?php endif; ?>
 
-</div><!-- /.ldap-directory-wrap -->
+</div><!-- /.ldap-department-menu -->

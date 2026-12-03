@@ -11,6 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class LDAP_ED_Shortcode {
 
+	/** Stable per-request counters for repeated shortcode configurations. */
+	private $render_counts = array();
+
 	/**
 	 * Deterministic avatar background colors, shared between employee and
 	 * department avatars. Color is picked via crc32( $name ) % count( palette ).
@@ -49,14 +52,14 @@ class LDAP_ED_Shortcode {
 			'ldap-ed-public',
 			LDAP_ED_URL . 'public/css/directory.css',
 			array(),
-			LDAP_ED_VERSION
+			LDAP_ED_VERSION . '-' . filemtime( LDAP_ED_DIR . 'public/css/directory.css' )
 		);
 
 		wp_register_script(
 			'ldap-ed-public',
 			LDAP_ED_URL . 'public/js/directory.js',
 			array(),
-			LDAP_ED_VERSION,
+			LDAP_ED_VERSION . '-' . filemtime( LDAP_ED_DIR . 'public/js/directory.js' ),
 			true
 		);
 
@@ -138,6 +141,14 @@ class LDAP_ED_Shortcode {
 		$ldap_ed_form_dept     = $ldap_ed_current_dept;
 		$ldap_ed_global_search = '' === $ldap_ed_current_dept;
 		$ldap_ed_standalone    = $standalone;
+		$ldap_ed_view          = '';
+		$ldap_ed_error         = '';
+
+		// Identify equivalent shortcode instances when the same page is fetched
+		// again. Different shortcode attributes and repeated instances remain scoped.
+		$instance_key = md5( (string) wp_json_encode( array( $standalone, $atts ) ) );
+		$this->render_counts[ $instance_key ] = ( $this->render_counts[ $instance_key ] ?? 0 ) + 1;
+		$ldap_ed_instance = $instance_key . '-' . $this->render_counts[ $instance_key ];
 
 		// With a destination page, the shortcode is always form-only. Without one,
 		// it renders results on the current page, but does not fetch LDAP on load.
@@ -147,16 +158,20 @@ class LDAP_ED_Shortcode {
 			$ldap_ed_form_dept     = '';
 			$ldap_ed_search_query  = '';
 		}
+		$ldap_ed_form_live = ! $target;
 		if ( $standalone && ( $target || ( '' === $ldap_ed_search_query && '' === $ldap_ed_current_dept ) ) ) {
 			ob_start();
-			include LDAP_ED_DIR . 'public/views/search-only.php';
+			include LDAP_ED_DIR . 'public/views/directory-shell.php';
 			return ob_get_clean();
 		}
 
 		// Retrieve full user list from cache or LDAP.
 		$all_users = $this->get_users( $settings );
 		if ( is_wp_error( $all_users ) ) {
-			return '<p class="ldap-ed-error">' . esc_html( $all_users->get_error_message() ) . '</p>';
+			$ldap_ed_error = $all_users->get_error_message();
+			ob_start();
+			include LDAP_ED_DIR . 'public/views/directory-shell.php';
+			return ob_get_clean();
 		}
 
 		// Extract department list (with counts) from the full, unfiltered set.
@@ -166,8 +181,9 @@ class LDAP_ED_Shortcode {
 
 		// Keep department-first browsing when no search is active.
 		if ( $ldap_ed_global_search && '' === $ldap_ed_search_query ) {
+			$ldap_ed_view = 'departments';
 			ob_start();
-			include LDAP_ED_DIR . 'public/views/department-menu.php';
+			include LDAP_ED_DIR . 'public/views/directory-shell.php';
 			return ob_get_clean();
 		}
 
@@ -204,8 +220,9 @@ class LDAP_ED_Shortcode {
 		$ldap_ed_prev_url = $ldap_ed_current_page > 1 ? $this->build_nav_url( $ldap_ed_current_page - 1 ) : null;
 		$ldap_ed_next_url = $ldap_ed_current_page < $ldap_ed_total_pages ? $this->build_nav_url( $ldap_ed_current_page + 1 ) : null;
 
+		$ldap_ed_view = 'employees';
 		ob_start();
-		include LDAP_ED_DIR . 'public/views/directory.php';
+		include LDAP_ED_DIR . 'public/views/directory-shell.php';
 		return ob_get_clean();
 	}
 

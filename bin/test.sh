@@ -73,7 +73,7 @@ if ! "$ROOT_DIR/bin/ldap-test-env.sh"; then
 fi
 ok "openldap-test listo"
 
-step 4 "PHPUnit"
+step 4 "PHPUnit + JavaScript"
 if [ ! -d "$ROOT_DIR/vendor" ]; then
 	echo "  (vendor/ no existe, corriendo composer install...)"
 	if ! npx --yes @wordpress/env run cli --env-cwd=wp-content/plugins/ldap-staff-directory -- composer install --no-interaction; then
@@ -84,6 +84,11 @@ if ! npx --yes @wordpress/env run tests-cli --env-cwd=wp-content/plugins/ldap-st
 	fail "PHPUnit reportó fallos"
 fi
 ok "PHPUnit OK"
+
+if ! node --test tests/js/live-search.test.js; then
+	fail "JavaScript tests reportaron fallos"
+fi
+ok "JavaScript OK"
 
 echo ""
 echo "✓ Todo pasó."
